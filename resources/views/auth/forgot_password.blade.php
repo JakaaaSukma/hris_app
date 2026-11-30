@@ -20,6 +20,7 @@
             }
         })();
     </script>
+    <x-theme-fallback-styles />
 </head>
 <body class="bg-[var(--color-page-bg)] font-body text-[var(--color-page-text)] antialiased min-h-screen flex items-center justify-center p-4 selection:bg-rose-600 selection:text-white">
 

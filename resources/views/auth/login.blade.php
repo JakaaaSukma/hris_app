@@ -26,15 +26,7 @@
         })();
     </script>
 
-    <style>
-        [x-cloak] { display: none !important; }
-        .material-symbols-outlined {
-            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
-            display: inline-block;
-            vertical-align: middle;
-            line-height: 1;
-        }
-    </style>
+    <x-theme-fallback-styles />
 </head>
 <body class="bg-[var(--color-page-bg)] font-body text-[var(--color-page-text)] antialiased min-h-screen flex flex-col selection:bg-rose-600 selection:text-white"
       x-data="{
