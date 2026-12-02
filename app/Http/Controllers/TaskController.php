@@ -310,6 +310,32 @@ class TaskController extends Controller
     }
 
     /**
+     * Hapus Tugas: Hanya diizinkan untuk pembuat tugas itu sendiri.
+     */
+    public function destroy($id)
+    {
+        $task = Task::findOrFail($id);
+        $authUser = Auth::user();
+        $currentEmployee = $authUser?->employee;
+
+        if (!$currentEmployee || (int) $task->created_by !== (int) $currentEmployee->id) {
+            abort(403, 'Akses Ditolak: Hanya pembuat tugas ini yang dapat menghapusnya.');
+        }
+
+        $title = $task->title;
+        $task->delete();
+
+        \App\Models\ActivityLog::record(
+            'DELETE_TASK',
+            'Manajemen Tugas',
+            "Pembuat tugas menghapus task '{$title}'.",
+            ['task_id' => (int) $id]
+        );
+
+        return back()->with('success', "Tugas '{$title}' berhasil dihapus.");
+    }
+
+    /**
      * Mempersiapkan Data Ekspor Task & KPI Departemen
      */
     private function prepareTaskExportData(Request $request)

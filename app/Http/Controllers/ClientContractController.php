@@ -20,8 +20,8 @@ class ClientContractController extends Controller
     public function index(Request $request)
     {
         $authUser = Auth::user();
-        if (!$authUser || !$authUser->canManageClientContracts()) {
-            abort(403, 'Akses Ditolak: Modul pemantauan kontrak dan MoU kerjasama klien hanya diperuntukkan bagi Sekretaris Direktur dan Direktur Utama.');
+        if (!$authUser || !$authUser->canViewClientContracts()) {
+            abort(403, 'Akses Ditolak: Pemantauan kontrak dan reminder MoU klien hanya diperuntukkan bagi Sekretaris Direktur, Direktur Utama, Manager HR, dan Divisi Bisnis Development.');
         }
 
         $search = $request->query('search');
@@ -387,8 +387,8 @@ class ClientContractController extends Controller
     public function downloadFile($id, $type)
     {
         $authUser = Auth::user();
-        if (!$authUser || !$authUser->canManageClientContracts()) {
-            abort(403, 'Akses Ditolak: Dokumen kontrak klien hanya dapat diakses oleh Sekretaris Direktur dan Direktur Utama.');
+        if (!$authUser || !$authUser->canViewClientContracts()) {
+            abort(403, 'Akses Ditolak: Dokumen kontrak klien hanya dapat diakses oleh Sekretaris Direktur, Direktur Utama, Manager HR, dan Divisi Bisnis Development.');
         }
 
         $contract = ClientContract::findOrFail($id);

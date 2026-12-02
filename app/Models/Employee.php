@@ -12,6 +12,10 @@ class Employee extends Model
 
     protected $guarded = ['id'];
 
+    protected $casts = [
+        'face_reference_captured_at' => 'datetime',
+    ];
+
     public function attendances()
     {
         return $this->hasMany(Attendance::class);
@@ -65,5 +69,19 @@ class Employee extends Model
     public function attendanceExcuses()
     {
         return $this->hasMany(AttendanceExcuse::class);
+    }
+
+    public function documents()
+    {
+        return $this->hasMany(UserDocument::class);
+    }
+
+    public function getFaceReferenceUrlAttribute(): ?string
+    {
+        if (empty($this->face_reference_photo)) {
+            return null;
+        }
+
+        return route('profile.avatar', $this->id);
     }
 }

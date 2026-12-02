@@ -61,9 +61,14 @@
         Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
         Route::get('/dashboard', [DashboardController::class, 'index']);
 
-        // Pengaturan Profil Akun Sendiri (Password, Nama, Email, Foto Profil, Sesi & Log Keamanan)
+        // Pengaturan Profil Akun Sendiri (Password, Nama, Email, Foto Profil Kamera, Dokumen DB, Sesi & Log Keamanan)
         Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
         Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+        Route::post('/profile/face-photo', [ProfileController::class, 'captureFacePhoto'])->name('profile.captureFacePhoto');
+        Route::get('/profile/avatar/{employee}', [ProfileController::class, 'streamAvatar'])->name('profile.avatar');
+        Route::post('/profile/documents', [ProfileController::class, 'storeDocument'])->name('profile.documents.store');
+        Route::get('/profile/documents/{id}/view', [ProfileController::class, 'viewDocument'])->name('profile.documents.view');
+        Route::delete('/profile/documents/{id}', [ProfileController::class, 'destroyDocument'])->name('profile.documents.destroy');
         Route::post('/profile/password/send-otp', [ProfileController::class, 'sendPasswordOtp'])->middleware('throttle:5,1')->name('profile.password.sendOtp');
         Route::delete('/profile/devices/{id}', [ProfileController::class, 'terminateDevice'])->name('profile.terminateDevice');
 
@@ -106,6 +111,7 @@
             Route::get('/', [TaskController::class, 'index'])->name('index');
             Route::post('/store', [TaskController::class, 'store'])->name('store');
             Route::patch('/{id}/progress', [TaskController::class, 'updateProgress'])->name('updateProgress');
+            Route::delete('/{id}', [TaskController::class, 'destroy'])->name('destroy');
             Route::get('/export/excel', [TaskController::class, 'exportExcel'])->name('export.excel');
             Route::get('/export/pdf', [TaskController::class, 'exportPdf'])->name('export.pdf');
         });

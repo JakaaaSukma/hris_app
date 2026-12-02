@@ -220,6 +220,9 @@
                    class="{{ $navBase }} {{ request()->routeIs('profile.*') ? $navActive : $navInactive }}">
                     <span class="material-symbols-outlined text-[19px]" aria-hidden="true">manage_accounts</span>
                     <span class="flex-1 truncate">Pengaturan Profil</span>
+                    @if(auth()->user()?->employee && !auth()->user()->hasVerifiedFaceProfile())
+                        <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-500 dark:text-amber-300 border border-amber-500/35 font-semibold shrink-0">Update Foto</span>
+                    @endif
                 </a>
 
                 <a href="{{ route('guide.index') }}"
@@ -318,7 +321,7 @@
                     </a>
                 @endif
 
-                @if(auth()->user() && auth()->user()->canManageClientContracts())
+                @if(auth()->user() && auth()->user()->canViewClientContracts())
                     @php
                         $expiringContractsCount = \Illuminate\Support\Facades\Schema::hasTable('client_contracts')
                             ? \App\Models\ClientContract::where('status', 'active')
@@ -566,6 +569,32 @@
 
         {{-- Main Body --}}
         <main id="main-content" tabindex="-1" class="w-full bg-[var(--color-page-bg)] flex-1 px-4 sm:px-6 lg:pr-12 py-6 pb-16">
+            @if(auth()->check() && auth()->user()->employee && !auth()->user()->hasVerifiedFaceProfile() && !request()->routeIs('profile.edit'))
+                <div role="alert"
+                     aria-live="polite"
+                     data-testid="missing-face-profile-banner"
+                     class="mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-amber-50 dark:bg-amber-950/45 border border-amber-400/70 dark:border-amber-500/40 rounded-xl">
+                    <div class="flex items-start gap-3">
+                        <span class="w-9 h-9 rounded-lg bg-amber-500/20 border border-amber-500/35 text-amber-600 dark:text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
+                            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">photo_camera_front</span>
+                        </span>
+                        <div class="space-y-0.5">
+                            <div class="font-headline font-bold text-xs sm:text-sm text-amber-900 dark:text-amber-300">
+                                Peringatan Wajib: Perbarui Foto Profil Anda
+                            </div>
+                            <p class="text-xs text-amber-800 dark:text-amber-100/90 leading-relaxed">
+                                Anda belum memiliki foto profil dari kamera langsung. Segera perbarui foto profil Anda sebagai acuan wajib sebelum melakukan absensi Face ID.
+                            </p>
+                        </div>
+                    </div>
+                    <a href="{{ route('profile.edit') }}"
+                       class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-headline font-bold text-xs transition-colors shrink-0">
+                        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">photo_camera</span>
+                        <span>Perbarui Foto Profil</span>
+                    </a>
+                </div>
+            @endif
+
             @if(session('success'))
                 <div role="status" aria-live="polite" class="mb-5 flex items-center gap-3 p-3.5 bg-emerald-950/40 border border-emerald-500/30 rounded-xl text-emerald-400 text-sm">
                     <span class="material-symbols-outlined text-lg" aria-hidden="true">check_circle</span>

@@ -94,6 +94,14 @@ class AttendanceApiController extends Controller
             ], 422);
         }
 
+        if (!$user->hasVerifiedFaceProfile()) {
+            return response()->json([
+                'success' => false,
+                'requires_face_profile' => true,
+                'message' => 'Anda wajib memasang foto profil melalui kamera langsung terlebih dahulu sebagai acuan Face ID sebelum melakukan presensi.',
+            ], 422);
+        }
+
         $request->validate([
             'photo' => 'nullable|string', // base64 string
             'file' => 'nullable|image|max:10240', // multipart file

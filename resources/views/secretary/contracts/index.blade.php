@@ -17,13 +17,20 @@
         </div>
 
         <div class="flex items-center gap-2.5 flex-wrap">
-            <!-- Tombol Tambah Kontrak / MoU Baru -->
-            <button type="button" 
-                    @click="openCreateModal()" 
-                    class="flex items-center gap-1.5 px-3.5 py-2 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 text-white rounded-lg text-xs font-semibold transition-all shadow-md">
-                <span class="material-symbols-outlined text-base">handshake</span>
-                <span>Daftarkan Kontrak/MoU Baru</span>
-            </button>
+            @if(auth()->user()->canManageClientContracts())
+                <!-- Tombol Tambah Kontrak / MoU Baru -->
+                <button type="button" 
+                        @click="openCreateModal()" 
+                        class="flex items-center gap-1.5 px-3.5 py-2 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 text-white rounded-lg text-xs font-semibold transition-all shadow-md">
+                    <span class="material-symbols-outlined text-base">handshake</span>
+                    <span>Daftarkan Kontrak/MoU Baru</span>
+                </button>
+            @else
+                <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-400 font-mono text-xs font-semibold">
+                    <span class="material-symbols-outlined text-sm">notifications_active</span>
+                    <span>Pemantauan &amp; Reminder MoU (Read-Only)</span>
+                </span>
+            @endif
         </div>
     </div>
 
@@ -369,30 +376,32 @@
                                         <span class="material-symbols-outlined text-base">visibility</span>
                                     </button>
 
-                                    <!-- Tombol Perpanjang (Renew) -->
-                                    <button type="button" 
-                                            @click="openRenewModal({{ json_encode($contract) }})" 
-                                            class="p-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 rounded-lg transition-colors border border-amber-500/30" 
-                                            title="Perpanjang Masa Berlaku (Addendum)">
-                                        <span class="material-symbols-outlined text-base">update</span>
-                                    </button>
-
-                                    <!-- Tombol Edit -->
-                                    <button type="button" 
-                                            @click="openEditModal({{ json_encode($contract) }})" 
-                                            class="p-1.5 bg-surface-container hover:bg-surface-bright text-tertiary hover:text-on-surface rounded-lg transition-colors border border-[#333539]" 
-                                            title="Edit Kontrak">
-                                        <span class="material-symbols-outlined text-base">edit</span>
-                                    </button>
-
-                                    <!-- Tombol Hapus -->
-                                    <form action="{{ route('secretary.contracts.destroy', $contract->id) }}" method="POST" onsubmit="return confirm('Apakah Anda yakin ingin menghapus data kontrak/MoU {{ $contract->contract_number }}?');" class="inline">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button type="submit" class="p-1.5 bg-surface-container hover:bg-rose-500/20 text-tertiary hover:text-rose-400 rounded-lg transition-colors border border-[#333539]" title="Hapus Kontrak">
-                                            <span class="material-symbols-outlined text-base">delete</span>
+                                    @if(auth()->user()->canManageClientContracts())
+                                        <!-- Tombol Perpanjang (Renew) -->
+                                        <button type="button" 
+                                                @click="openRenewModal({{ json_encode($contract) }})" 
+                                                class="p-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 rounded-lg transition-colors border border-amber-500/30" 
+                                                title="Perpanjang Masa Berlaku (Addendum)">
+                                            <span class="material-symbols-outlined text-base">update</span>
                                         </button>
-                                    </form>
+
+                                        <!-- Tombol Edit -->
+                                        <button type="button" 
+                                                @click="openEditModal({{ json_encode($contract) }})" 
+                                                class="p-1.5 bg-surface-container hover:bg-surface-bright text-tertiary hover:text-on-surface rounded-lg transition-colors border border-[#333539]" 
+                                                title="Edit Kontrak">
+                                            <span class="material-symbols-outlined text-base">edit</span>
+                                        </button>
+
+                                        <!-- Tombol Hapus -->
+                                        <form action="{{ route('secretary.contracts.destroy', $contract->id) }}" method="POST" onsubmit="return confirm('Apakah Anda yakin ingin menghapus data kontrak/MoU {{ $contract->contract_number }}?');" class="inline">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="p-1.5 bg-surface-container hover:bg-rose-500/20 text-tertiary hover:text-rose-400 rounded-lg transition-colors border border-[#333539]" title="Hapus Kontrak">
+                                                <span class="material-symbols-outlined text-base">delete</span>
+                                            </button>
+                                        </form>
+                                    @endif
                                 </div>
                             </td>
                         </tr>

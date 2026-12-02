@@ -185,6 +185,60 @@
                     </table>
                 </div>
             </div>
+
+            @if(auth()->user()->canAccessUserDocuments((int) ($employee->user?->id ?? 0)))
+                <!-- Berkas Pendukung & Sertifikat Karyawan (Tersimpan di Database) -->
+                <div class="bg-surface-container-low rounded-xl border border-[#282a2e]/50 overflow-hidden">
+                    <div class="p-4 border-b border-[#282a2e]/40 flex items-center justify-between">
+                        <div class="flex items-center gap-2">
+                            <span class="material-symbols-outlined text-emerald-400 text-lg">folder_shared</span>
+                            <h3 class="font-headline text-sm font-semibold text-on-surface">Berkas Pendukung &amp; Sertifikat</h3>
+                        </div>
+                        <span class="font-mono text-[10px] text-emerald-400">{{ ($employeeDocuments ?? collect())->count() }} Berkas</span>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead>
+                                <tr class="border-b border-[#282a2e]/40 text-tertiary font-mono text-[10px] uppercase bg-surface-container-lowest/30">
+                                    <th class="px-4 py-2.5">Judul Berkas</th>
+                                    <th class="px-4 py-2.5">Kategori</th>
+                                    <th class="px-4 py-2.5">File &amp; Ukuran</th>
+                                    <th class="px-4 py-2.5 text-right">Akses</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-[#282a2e]/30 font-body">
+                                @forelse($employeeDocuments ?? collect() as $doc)
+                                    <tr>
+                                        <td class="px-4 py-3 font-medium text-on-surface">
+                                            <div>{{ $doc->title }}</div>
+                                            @if($doc->notes)
+                                                <div class="text-[10px] text-tertiary">{{ $doc->notes }}</div>
+                                            @endif
+                                        </td>
+                                        <td class="px-4 py-3 font-mono text-[10px] text-emerald-400">{{ $doc->category_label }}</td>
+                                        <td class="px-4 py-3 font-mono text-[11px] text-tertiary">
+                                            {{ $doc->original_filename }} ({{ $doc->formatted_size }})
+                                        </td>
+                                        <td class="px-4 py-3 text-right">
+                                            <a href="{{ route('profile.documents.view', $doc->id) }}" target="_blank" class="px-2.5 py-1 rounded bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 font-mono text-[10px] inline-flex items-center gap-1">
+                                                <span class="material-symbols-outlined text-xs">visibility</span>
+                                                <span>Lihat / Unduh</span>
+                                            </a>
+                                        </td>
+                                    </tr>
+                                @empty
+                                    <tr>
+                                        <td colspan="4" class="px-4 py-6 text-center text-tertiary font-mono">
+                                            Karyawan ini belum mengunggah berkas pendukung / sertifikat.
+                                        </td>
+                                    </tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            @endif
         </div>
 
     </div>

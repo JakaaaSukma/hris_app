@@ -74,8 +74,38 @@
                 </p>
             </div>
 
+            <!-- Peringatan Wajib Pasang Foto Profil Kamera Langsung -->
+            <div x-show="!hasFaceReference" class="py-5 px-4 flex flex-col items-center text-center space-y-4 bg-rose-950/20 border border-rose-500/30 rounded-2xl">
+                <div class="w-16 h-16 rounded-2xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400">
+                    <span class="material-symbols-outlined text-3xl">no_photography</span>
+                </div>
+                <div class="space-y-1.5 max-w-sm">
+                    <h4 class="font-headline font-bold text-base text-white">Foto Profil Acuan Face ID Belum Terpasang</h4>
+                    <p class="text-xs text-slate-300 leading-relaxed">
+                        Anda <strong>wajib memasang foto profil terlebih dahulu melalui kamera langsung</strong> sebagai acuan Face ID sebelum dapat melakukan presensi menggunakan Face ID (tidak diperbolehkan unggah dari galeri).
+                    </p>
+                </div>
+                <a href="{{ route('profile.edit') }}"
+                   class="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white keep-white font-bold text-xs flex items-center gap-2 transition-colors shadow-lg">
+                    <span class="material-symbols-outlined text-base">photo_camera</span>
+                    <span>Pasang Foto Profil Kamera Sekarang</span>
+                </a>
+            </div>
+
             <!-- Tampilan KAMERA & SCANNER (AKTIF) -->
-            <div x-show="!verificationSuccess" class="space-y-3.5">
+            <div x-show="hasFaceReference && !verificationSuccess" class="space-y-3.5">
+
+                <!-- Indikator Foto Acuan Wajah Terverifikasi -->
+                <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-950/30 border border-emerald-500/25">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <img :src="faceReferenceUrl" alt="Acuan Wajah Profil" class="w-8 h-8 rounded-lg object-cover border border-emerald-500/40 shrink-0" />
+                        <div class="min-w-0">
+                            <span class="text-[11px] font-semibold text-emerald-300 block truncate">Acuan Face ID Terverifikasi</span>
+                            <span class="text-[10px] font-mono text-slate-400 block truncate">Dicocokkan dengan foto profil kamera Anda</span>
+                        </div>
+                    </div>
+                    <a href="{{ route('profile.edit') }}" class="text-[10px] font-mono text-slate-400 hover:text-white underline shrink-0">Perbarui</a>
+                </div>
 
                 <!-- Pilihan Mode: Masuk atau Pulang -->
                 <div class="flex items-center gap-2 p-1 bg-slate-900/90 rounded-xl border border-slate-800 text-xs font-mono">
@@ -221,6 +251,8 @@
 function faceAttendanceComponent() {
     return {
         showModal: false,
+        hasFaceReference: {{ auth()->check() && auth()->user()->hasVerifiedFaceProfile() ? 'true' : 'false' }},
+        faceReferenceUrl: @json(auth()->user()?->employee?->face_reference_url),
         cameraActive: false,
         cameraLoading: false,
         cameraError: '',
@@ -256,6 +288,11 @@ function faceAttendanceComponent() {
             this.verificationSuccess = false;
             this.successData = null;
             this.attendanceType = (detail && detail.type) ? detail.type : 'auto';
+
+            if (!this.hasFaceReference) {
+                this.stopCamera();
+                return;
+            }
 
             this.requestLocation();
             setTimeout(() => {
@@ -465,8 +502,13 @@ function faceAttendanceComponent() {
                         window.location.reload();
                     }, 2200);
                 } else {
-                    alert(data.message || 'Gagal memverifikasi presensi.');
-                    this.retakePhoto();
+                    if (data.requires_face_profile) {
+                        this.hasFaceReference = false;
+                        this.stopCamera();
+                    } else {
+                        alert(data.message || 'Gagal memverifikasi presensi.');
+                        this.retakePhoto();
+                    }
                 }
             } catch (err) {
                 console.error('Error kirim presensi:', err);

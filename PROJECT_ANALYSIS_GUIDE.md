@@ -260,7 +260,8 @@ hris_app/
 │       ├── Reimbursement.php                # Klaim Biaya Operasional
 │       ├── SalarySlip.php                   # Slip Gaji
 │       ├── Task.php                         # Tugas / Pekerjaan Tim
-│       └── User.php                         # Akun Pengguna & Helper Permissions
+│       ├── User.php                         # Akun Pengguna & Helper Permissions
+│       └── UserDocument.php                 # Berkas Pendukung & Sertifikat Profil Karyawan (Disimpan di DB)
 ├── database/
 │   └── migrations/                          # Migrasi skema database aplikasi
 ├── DESIGN.md                                # Kontrak Sistem Desain (Carbon Obsidian & Warm Alabaster, Dials & R-31)
@@ -469,6 +470,16 @@ hris_app/
 ---
 
 ## 12. Riwayat Pembaruan Dokumentasi (Changelog)
+- **2026-12-02:** **Peringatan & Pengingat Wajib Pembaruan Foto Profil Kamera Langsung untuk Seluruh User:**
+  1. *Banner Peringatan Global & Badge Sidebar ([layouts/app.blade.php](file:///Applications/XAMPP/xamppfiles/htdocs/hris_app/resources/views/layouts/app.blade.php)):* Menampilkan banner peringatan persisten (`data-testid="missing-face-profile-banner"`) di atas konten utama pada setiap halaman (kecuali `/profile`) dan badge `Update Foto` di menu sidebar `Pengaturan Profil` bagi setiap pengguna yang belum memiliki `face_reference_photo` (`!auth()->user()->hasVerifiedFaceProfile()`), lengkap dengan tombol langsung menuju `/profile`. Banner hilang otomatis setelah user mengambil foto kamera langsung.
+  2. *Notifikasi Pengingat Harian ([ReminderService.php](file:///Applications/XAMPP/xamppfiles/htdocs/hris_app/app/Services/ReminderService.php)):* Menambahkan Section 5 (`face_profile_reminders`, deduplikasi harian `[tag:face_profile_reminder_{user_id}_{today}]`) yang mengirim notifikasi lonceng & API mobile kepada seluruh pengguna berelasi `employee` yang kolom `face_reference_photo`-nya masih kosong.
+
+- **2026-12-01:** **Wajib Foto Profil Kamera Acuan Face ID, Berkas Profil DB, Hapus Task Pembuat & Reminder MoU HR/BusDev:**
+  1. *Wajib Foto Profil Kamera Langsung (Acuan Face ID):* Menambahkan kolom `face_reference_photo` & `face_reference_captured_at` (`2026_12_01_100000_add_face_reference_to_employees_table.php`) serta helper `User::hasVerifiedFaceProfile()`. Mengganti upload foto galeri/URL preset di [profile/edit.blade.php](file:///Applications/XAMPP/xamppfiles/htdocs/hris_app/resources/views/profile/edit.blade.php) & [ProfileController.php](file:///Applications/XAMPP/xamppfiles/htdocs/hris_app/app/Http/Controllers/ProfileController.php) dengan tangkapan kamera langsung (`POST /profile/face-photo`, `GET /profile/avatar/{employee}`), dan memblokir presensi Face ID di [face-attendance-modal.blade.php](file:///Applications/XAMPP/xamppfiles/htdocs/hris_app/resources/views/components/face-attendance-modal.blade.php), `AttendanceController@faceRecord`, dan `AttendanceApiController@faceRecord` bila acuan belum terpasang.
+  2. *Berkas Pendukung & Sertifikat di Database (`user_documents`):* Membuat tabel `user_documents` (`2026_12_01_100001_create_user_documents_table.php`, `longText file_content`) dan model `App\Models\UserDocument`. Pemilik dapat mengunggah/melihat/menghapus berkas pada `/profile`, sementara **Manager HR** dan Direktur dapat mengakses via `/profile/documents/{id}/view` serta panel berkas di `/employees/{id}` (`employees/show.blade.php`) melalui `User::canAccessUserDocuments()`.
+  3. *Hapus Task Oleh Pembuat:* Menambahkan rute `DELETE /tasks/{id}` (`TaskController@destroy`) yang membatasi penghapusan tugas hanya kepada pembuat task (`created_by === auth()->user()->employee->id`) lengkap dengan tombol hapus pada `tasks/index.blade.php` & `tasks/director_index.blade.php`.
+  4. *Reminder MoU untuk Manager HR & Divisi Bisnis Development:* Menambahkan helper `User::canViewClientContracts()` (mengizinkan Sekretaris, Direktur, Manager HR, dan seluruh Divisi Bisnis Development melihat `/secretary/contracts`, mengunduh dokumen, dan menerima badge reminder secara Read-Only), serta menambahkan Section 4 pada `ReminderService.php` untuk pengingat otomatis kontrak/MoU berakhir (`<= 30 hari` & expired `<= 7 hari`) ke notifikasi lonceng.
+
 - **2026-11-03:** **Implementasi Modul Tata Persuratan Resmi & Penomoran Surat Keluar (Buku Agenda & Ekspedisi Persuratan Eksekutif):**
   - **Latar Belakang:** Menambahkan modul Buku Agenda Surat Keluar Resmi & Penomoran Otomatis pada akun Sekretaris Direktur dan Direktur Utama untuk menertibkan tata naskah dinas, penomoran resmi perusahaan, pengarsipan berkas surat digital, dan bukti ekspedisi pengiriman surat keluar.
   - **Skema & Migrasi Database:**

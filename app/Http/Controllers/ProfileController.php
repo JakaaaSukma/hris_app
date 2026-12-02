@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Models\Employee;
+use App\Models\UserDocument;
 use App\Services\TwoFactorOtpService;
+use App\Traits\ValidatesFileUpload;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -13,6 +15,8 @@ use Illuminate\Validation\Rule;
 
 class ProfileController extends Controller
 {
+    use ValidatesFileUpload;
+
     public function edit()
     {
         $user = Auth::user();
@@ -35,14 +39,21 @@ class ProfileController extends Controller
             ->take(20)
             ->get();
 
+        $userDocuments = UserDocument::where('user_id', $user->id)
+            ->orderBy('created_at', 'desc')
+            ->get(['id', 'user_id', 'employee_id', 'title', 'category', 'original_filename', 'mime_type', 'file_size', 'notes', 'created_at']);
+
+        $documentCategories = UserDocument::categoryOptions();
         $currentSessionId = session()->getId();
 
         return view('profile.edit', compact(
-            'user', 
-            'employee', 
-            'activeDevices', 
-            'loginLogs', 
+            'user',
+            'employee',
+            'activeDevices',
+            'loginLogs',
             'activityLogs',
+            'userDocuments',
+            'documentCategories',
             'currentSessionId'
         ));
     }
@@ -88,6 +99,12 @@ class ProfileController extends Controller
         $user = Auth::user();
         $employee = $user->employee;
 
+        if ($request->hasFile('avatar_file') || $request->filled('avatar_url')) {
+            return back()->withErrors([
+                'live_avatar_photo' => 'Foto profil wajib diambil langsung melalui kamera saat itu juga, tidak dapat diunggah dari galeri atau URL eksternal.',
+            ])->withInput();
+        }
+
         $request->validate([
             'name' => 'required|string|max:255',
             'email' => [
@@ -97,8 +114,7 @@ class ProfileController extends Controller
                 Rule::unique('users')->ignore($user->id),
             ],
             'phone' => 'nullable|string|max:30',
-            'avatar_file' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
-            'avatar_url' => 'nullable|string|max:500',
+            'live_avatar_photo' => 'nullable|string',
             'current_password' => 'nullable|string',
             'new_password' => 'nullable|string|min:6|confirmed',
             'password_otp' => 'nullable|digits:6',
@@ -131,19 +147,17 @@ class ProfileController extends Controller
             $passwordChanged = true;
         }
 
-        // Handle Avatar Upload File
+        // Handle Foto Profil Kamera Langsung (Acuan Face ID)
         $avatarPath = null;
-        if ($request->hasFile('avatar_file')) {
-            $file = $request->file('avatar_file');
-            $filename = 'avatar_' . $user->id . '_' . time() . '.' . $file->getClientOriginalExtension();
-            $file->move(public_path('uploads/avatars'), $filename);
-            $avatarPath = asset('uploads/avatars/' . $filename);
-        } elseif ($request->filled('avatar_url')) {
-            $avatarPath = $request->avatar_url;
+        if ($request->filled('live_avatar_photo')) {
+            $saveResult = $this->saveLiveCameraAvatar($user, $employee, $request->input('live_avatar_photo'));
+            if (!$saveResult['success']) {
+                return back()->withErrors(['live_avatar_photo' => $saveResult['message']])->withInput();
+            }
+            $avatarPath = $saveResult['avatar_url'];
         }
 
         // Update User Model
-        $oldEmail = $user->email;
         $user->name = $request->name;
         $user->email = $request->email;
         $user->save();
@@ -154,9 +168,6 @@ class ProfileController extends Controller
             $employee->email = $request->email;
             if ($request->filled('phone')) {
                 $employee->phone = $request->phone;
-            }
-            if ($avatarPath) {
-                $employee->avatar_url = $avatarPath;
             }
             $employee->save();
         }
@@ -228,5 +239,228 @@ class ProfileController extends Controller
         );
 
         return back()->with('success', "Sesi perangkat {$deviceName} berhasil dihentikan.");
+    }
+
+    /**
+     * Simpan Foto Profil Hasil Pengambilan Kamera Langsung Sebagai Acuan Face ID.
+     */
+    public function captureFacePhoto(Request $request)
+    {
+        $user = Auth::user();
+        $employee = $user->employee;
+
+        if (!$employee) {
+            $message = 'Profil karyawan tidak ditemukan untuk akun ini.';
+            return $request->expectsJson()
+                ? response()->json(['success' => false, 'message' => $message], 422)
+                : back()->with('error', $message);
+        }
+
+        $request->validate([
+            'photo' => 'required|string',
+        ], [
+            'photo.required' => 'Ambil foto wajah melalui kamera terlebih dahulu.',
+        ]);
+
+        $saveResult = $this->saveLiveCameraAvatar($user, $employee, $request->input('photo'));
+        if (!$saveResult['success']) {
+            return $request->expectsJson()
+                ? response()->json(['success' => false, 'message' => $saveResult['message']], 422)
+                : back()->withErrors(['live_avatar_photo' => $saveResult['message']]);
+        }
+
+        \App\Models\ActivityLog::record(
+            'UPDATE_FACE_REFERENCE',
+            'Profil & Face ID',
+            'Pengguna memasang foto profil kamera langsung sebagai acuan verifikasi Face ID.',
+            ['employee_id' => $employee->id]
+        );
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Foto profil acuan Face ID berhasil disimpan.',
+                'avatar_url' => $saveResult['avatar_url'],
+            ]);
+        }
+
+        return back()->with('success', 'Foto profil kamera langsung berhasil disimpan sebagai acuan Face ID Anda.');
+    }
+
+    /**
+     * Stream Foto Profil Acuan Face ID secara Aman (Bypass cPanel Symlink).
+     */
+    public function streamAvatar($employeeId)
+    {
+        $employee = Employee::findOrFail($employeeId);
+
+        if (empty($employee->face_reference_photo)) {
+            abort(404, 'Foto acuan Face ID belum tersedia.');
+        }
+
+        $disk = Storage::disk('public');
+        if ($disk->exists($employee->face_reference_photo)) {
+            return response($disk->get($employee->face_reference_photo), 200, [
+                'Content-Type' => $disk->mimeType($employee->face_reference_photo) ?: 'image/jpeg',
+                'Cache-Control' => 'private, max-age=3600',
+            ]);
+        }
+
+        $fullPath = storage_path('app/public/' . $employee->face_reference_photo);
+        if (file_exists($fullPath)) {
+            return response(file_get_contents($fullPath), 200, [
+                'Content-Type' => mime_content_type($fullPath) ?: 'image/jpeg',
+                'Cache-Control' => 'private, max-age=3600',
+            ]);
+        }
+
+        abort(404, 'Berkas foto profil tidak ditemukan.');
+    }
+
+    /**
+     * Unggah Berkas Pendukung / Sertifikat ke Database.
+     */
+    public function storeDocument(Request $request)
+    {
+        $user = Auth::user();
+        $allowedCategories = array_keys(UserDocument::categoryOptions());
+
+        $validated = $request->validate([
+            'title' => 'required|string|max:255',
+            'category' => 'required|in:' . implode(',', $allowedCategories),
+            'document_file' => 'required|file|mimes:pdf,jpg,jpeg,png,webp,doc,docx|max:10240',
+            'notes' => 'nullable|string|max:1000',
+        ], [
+            'document_file.required' => 'Pilih berkas dokumen pendukung terlebih dahulu.',
+            'document_file.mimes' => 'Format dokumen harus PDF, JPG, PNG, WEBP, DOC, atau DOCX.',
+            'document_file.max' => 'Ukuran dokumen maksimal 10 MB.',
+        ]);
+
+        $file = $request->file('document_file');
+        $secCheck = $this->validateUploadSecurity($file, 'document', 10);
+        if (!$secCheck['safe']) {
+            return back()->withInput()->withErrors(['document_file' => $secCheck['message']]);
+        }
+
+        $rawBytes = file_get_contents($file->getRealPath());
+        if ($rawBytes === false) {
+            return back()->withInput()->withErrors(['document_file' => 'Gagal membaca isi berkas dokumen.']);
+        }
+
+        $doc = UserDocument::create([
+            'user_id' => $user->id,
+            'employee_id' => $user->employee_id ?? $user->employee?->id,
+            'title' => trim($validated['title']),
+            'category' => $validated['category'],
+            'original_filename' => $file->getClientOriginalName(),
+            'mime_type' => $file->getMimeType() ?: 'application/octet-stream',
+            'file_size' => (int) $file->getSize(),
+            'file_content' => base64_encode($rawBytes),
+            'notes' => $validated['notes'] ?? null,
+        ]);
+
+        \App\Models\ActivityLog::record(
+            'UPLOAD_DOCUMENT',
+            'Berkas Profil',
+            "Pengguna mengunggah berkas pendukung '{$doc->title}' ({$doc->category_label}) ke database.",
+            ['document_id' => $doc->id]
+        );
+
+        return back()->with('success', "Berkas '{$doc->title}' berhasil diunggah dan tersimpan di database.");
+    }
+
+    /**
+     * Akses / Unduh Berkas Pendukung dari Database (Khusus Pemilik, Manager HR, & Direktur).
+     */
+    public function viewDocument($id)
+    {
+        $authUser = Auth::user();
+        $doc = UserDocument::findOrFail($id);
+
+        if (!$authUser->canAccessUserDocuments((int) $doc->user_id)) {
+            abort(403, 'Akses Ditolak: Berkas pendukung profil hanya dapat diakses oleh pemilik berkas atau Manager HR.');
+        }
+
+        $binary = base64_decode($doc->file_content, true);
+        if ($binary === false) {
+            abort(500, 'Berkas dokumen di database rusak atau tidak valid.');
+        }
+
+        $disposition = (str_starts_with($doc->mime_type, 'image/') || $doc->mime_type === 'application/pdf')
+            ? 'inline'
+            : 'attachment';
+
+        $safeFilename = preg_replace('/[^a-zA-Z0-9_\-\.]/', '_', $doc->original_filename);
+
+        return response($binary, 200, [
+            'Content-Type' => $doc->mime_type ?: 'application/octet-stream',
+            'Content-Disposition' => "{$disposition}; filename=\"{$safeFilename}\"",
+        ]);
+    }
+
+    /**
+     * Hapus Berkas Pendukung Milik Pengguna Sendiri dari Database.
+     */
+    public function destroyDocument($id)
+    {
+        $authUser = Auth::user();
+        $doc = UserDocument::findOrFail($id);
+
+        if ((int) $doc->user_id !== (int) $authUser->id) {
+            abort(403, 'Akses Ditolak: Anda hanya dapat menghapus berkas milik Anda sendiri.');
+        }
+
+        $title = $doc->title;
+        $doc->delete();
+
+        \App\Models\ActivityLog::record(
+            'DELETE_DOCUMENT',
+            'Berkas Profil',
+            "Pengguna menghapus berkas pendukung '{$title}' dari database.",
+            ['document_id' => (int) $id]
+        );
+
+        return back()->with('success', "Berkas '{$title}' berhasil dihapus.");
+    }
+
+    private function saveLiveCameraAvatar(User $user, ?Employee $employee, string $base64Data): array
+    {
+        if (!$employee) {
+            return ['success' => false, 'message' => 'Data karyawan belum terhubung dengan akun ini.'];
+        }
+
+        if (!preg_match('/^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+\/=]+)$/', trim($base64Data), $matches)) {
+            return ['success' => false, 'message' => 'Format foto kamera tidak valid. Gunakan pengambilan kamera langsung.'];
+        }
+
+        $decoded = base64_decode($matches[2], true);
+        if ($decoded === false || strlen($decoded) < 32) {
+            return ['success' => false, 'message' => 'Data gambar kamera rusak atau kosong.'];
+        }
+
+        if (strlen($decoded) > 4 * 1024 * 1024) {
+            return ['success' => false, 'message' => 'Ukuran foto kamera melebihi batas maksimal 4 MB.'];
+        }
+
+        if (@getimagesizefromstring($decoded) === false) {
+            return ['success' => false, 'message' => 'Berkas tangkapan kamera bukan gambar valid.'];
+        }
+
+        $ext = $matches[1] === 'jpeg' ? 'jpg' : strtolower($matches[1]);
+        $newPath = 'face_references/emp_' . $employee->id . '_' . time() . '.' . $ext;
+
+        if (!empty($employee->face_reference_photo) && Storage::disk('public')->exists($employee->face_reference_photo)) {
+            Storage::disk('public')->delete($employee->face_reference_photo);
+        }
+
+        Storage::disk('public')->put($newPath, $decoded);
+
+        $avatarRoute = route('profile.avatar', $employee->id) . '?v=' . time();
+        $employee->face_reference_photo = $newPath;
+        $employee->face_reference_captured_at = now();
+        $employee->avatar_url = $avatarRoute;
+        $employee->save();
+
+        return ['success' => true, 'avatar_url' => $avatarRoute];
     }
 }

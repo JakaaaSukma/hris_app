@@ -86,7 +86,14 @@ class EmployeeController extends Controller
         $authUser = Auth::user();
         $currentUser = $authUser->employee;
 
-        return view('employees.show', compact('employee', 'currentUser', 'authUser'));
+        $employeeDocuments = collect();
+        if ($employee->user && $authUser->canAccessUserDocuments((int) $employee->user->id)) {
+            $employeeDocuments = \App\Models\UserDocument::where('user_id', $employee->user->id)
+                ->orderBy('created_at', 'desc')
+                ->get(['id', 'user_id', 'employee_id', 'title', 'category', 'original_filename', 'mime_type', 'file_size', 'notes', 'created_at']);
+        }
+
+        return view('employees.show', compact('employee', 'currentUser', 'authUser', 'employeeDocuments'));
     }
 
     // Kelola / Update Akun Login Karyawan (Role, Departemen, Reset Password, Alur Approval)

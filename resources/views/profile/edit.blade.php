@@ -3,20 +3,7 @@
 @section('title', 'Pengaturan Profil Saya')
 
 @section('content')
-<div class="flex flex-col gap-6 max-w-4xl mx-auto" x-data="{
-    activeTab: 'general',
-    avatarPreview: '{{ $employee->avatar_url ?? 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200' }}',
-    presetAvatar(url) {
-        this.avatarPreview = url;
-        document.getElementById('avatar_url_input').value = url;
-    },
-    previewFile(event) {
-        const file = event.target.files[0];
-        if (file) {
-            this.avatarPreview = URL.createObjectURL(file);
-        }
-    }
-}">
+<div class="flex flex-col gap-6 max-w-4xl mx-auto" x-data="profilePageComponent()">
 
     <!-- Header Page -->
     <div class="p-6 bg-surface-container rounded-2xl border border-[#282a2e]/60 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -42,68 +29,69 @@
     </div>
 
     <!-- Form Pengaturan Profil -->
-    <form action="{{ route('profile.update') }}" method="POST" enctype="multipart/form-data" class="space-y-6">
+    <form action="{{ route('profile.update') }}" method="POST" class="space-y-6">
         @csrf
         @method('PATCH')
-        <input type="hidden" name="avatar_url" id="avatar_url_input" value="{{ $employee->avatar_url ?? '' }}">
+        <input type="hidden" name="live_avatar_photo" :value="capturedPhotoData || ''">
 
-        <!-- Section 1: Foto Profil & Identitas Visual -->
+        <!-- Section 1: Foto Profil Acuan Face ID (Wajib Kamera Langsung) -->
         <div class="p-6 bg-surface-container-low rounded-2xl border border-[#282a2e]/70 shadow-sm space-y-5">
-            <div class="flex items-center gap-2 pb-3 border-b border-[#282a2e]/60">
-                <span class="material-symbols-outlined text-primary-container text-xl">account_circle</span>
-                <h2 class="font-headline font-semibold text-base text-on-surface">Foto Profil Akun</h2>
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#282a2e]/60">
+                <div class="flex items-center gap-2">
+                    <span class="material-symbols-outlined text-primary-container text-xl">face_retouching_natural</span>
+                    <h2 class="font-headline font-semibold text-base text-on-surface">Foto Profil &amp; Acuan Face ID</h2>
+                </div>
+                <span x-show="hasFaceReference" class="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-mono text-emerald-400 font-semibold w-fit">
+                    Acuan Face ID Terverifikasi Kamera
+                </span>
+                <span x-show="!hasFaceReference" class="px-2.5 py-1 rounded-full bg-rose-500/15 border border-rose-500/30 text-[10px] font-mono text-rose-400 font-semibold w-fit">
+                    Wajib Ambil Foto Kamera Sebelum Absen Face ID
+                </span>
             </div>
 
             <div class="flex flex-col sm:flex-row items-center sm:items-start gap-6">
                 <!-- Avatar Preview -->
-                <div class="relative group">
-                    <img :src="avatarPreview" 
-                         alt="{{ $user->name }}" 
-                         class="w-24 h-24 rounded-2xl object-cover ring-4 ring-primary-container/30 shadow-xl bg-surface-container"/>
-                    <label for="avatar_file" class="absolute inset-0 flex flex-col items-center justify-center bg-black/60 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer text-white">
+                <div class="relative group shrink-0">
+                    <img :src="avatarPreview"
+                         alt="{{ $user->name }}"
+                         class="w-28 h-28 rounded-2xl object-cover ring-4 ring-primary-container/30 shadow-xl bg-surface-container"/>
+                    <button type="button"
+                            @click="openFaceCameraModal()"
+                            class="absolute inset-0 flex flex-col items-center justify-center bg-black/65 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer text-white">
                         <span class="material-symbols-outlined text-xl">photo_camera</span>
-                        <span class="text-[10px] font-mono mt-0.5">Ubah Foto</span>
-                    </label>
+                        <span class="text-[10px] font-mono mt-0.5">Ambil Kamera</span>
+                    </button>
                 </div>
 
-                <!-- Upload File & Preset Pilihan -->
+                <!-- Live Camera Trigger & Policy Info -->
                 <div class="flex-1 space-y-3 text-center sm:text-left">
                     <div>
-                        <h4 class="font-headline font-medium text-sm text-on-surface">Unggah Foto Baru</h4>
-                        <p class="text-xs text-tertiary font-mono">Format yang didukung: JPG, PNG, WEBP (Maks. 2MB)</p>
+                        <h4 class="font-headline font-medium text-sm text-on-surface">Ambil Foto Profil Langsung via Kamera</h4>
+                        <p class="text-xs text-tertiary font-mono mt-1 leading-relaxed">
+                            Demi keamanan verifikasi Face ID, pemasangan foto profil <strong>wajib diambil langsung menggunakan kamera saat itu juga</strong> dan tidak diperbolehkan mengunggah dari galeri/file perangkat.
+                        </p>
+                        @if($employee?->face_reference_captured_at)
+                            <p class="text-[11px] font-mono text-emerald-400 mt-1">
+                                Diambil pada: {{ $employee->face_reference_captured_at->translatedFormat('d M Y, H:i') }} WIB
+                            </p>
+                        @endif
                     </div>
 
                     <div class="flex flex-wrap items-center justify-center sm:justify-start gap-3">
-                        <label class="px-3.5 py-2 bg-surface-container-high hover:bg-surface-bright border border-[#333539] rounded-lg text-xs font-semibold text-on-surface cursor-pointer flex items-center gap-2 transition-all">
-                            <span class="material-symbols-outlined text-sm text-primary-container">upload</span>
-                            <span>Pilih File dari Perangkat</span>
-                            <input type="file" name="avatar_file" id="avatar_file" accept="image/*" class="hidden" @change="previewFile">
-                        </label>
+                        <button type="button"
+                                @click="openFaceCameraModal()"
+                                class="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white keep-white rounded-xl text-xs font-bold flex items-center gap-2 transition-colors shadow-sm">
+                            <span class="material-symbols-outlined text-base">photo_camera</span>
+                            <span x-text="hasFaceReference ? 'Perbarui Foto Profil via Kamera' : 'Pasang Foto Profil via Kamera'"></span>
+                        </button>
                     </div>
 
-                    <!-- Pilihan Avatar Avatar Default Modern -->
-                    <div class="pt-2">
-                        <span class="block text-[10px] font-mono uppercase text-tertiary mb-2">Atau pilih avatar default cepat:</span>
-                        <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
-                            @php
-                                $presets = [
-                                    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
-                                    'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150',
-                                    'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150',
-                                    'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150',
-                                    'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150',
-                                    'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150',
-                                ];
-                            @endphp
-                            @foreach($presets as $p)
-                                <button type="button" 
-                                        @click="presetAvatar('{{ $p }}')" 
-                                        class="w-8 h-8 rounded-full overflow-hidden border-2 border-transparent hover:border-primary-container transition-all hover:scale-110">
-                                    <img src="{{ $p }}" class="w-full h-full object-cover"/>
-                                </button>
-                            @endforeach
-                        </div>
-                    </div>
+                    <template x-if="cameraStatusMsg">
+                        <p class="text-xs font-mono text-emerald-400" x-text="cameraStatusMsg"></p>
+                    </template>
+                    @error('live_avatar_photo')
+                        <p class="text-xs font-mono text-rose-400">{{ $message }}</p>
+                    @enderror
                 </div>
             </div>
         </div>
@@ -269,6 +257,181 @@
             </button>
         </div>
     </form>
+
+    <!-- ============================================================== -->
+    <!-- SECTION 3B: BERKAS PENDUKUNG & SERTIFIKAT (DISIMPAN DI DB)    -->
+    <!-- ============================================================== -->
+    <div class="p-6 bg-surface-container-low rounded-2xl border border-[#282a2e]/70 shadow-sm space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#282a2e]/60">
+            <div class="flex items-center gap-2.5">
+                <span class="p-2 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center justify-center">
+                    <span class="material-symbols-outlined text-lg">folder_shared</span>
+                </span>
+                <div>
+                    <h2 class="font-headline font-semibold text-base text-on-surface">Berkas Pendukung &amp; Sertifikat</h2>
+                    <p class="text-xs text-tertiary">Tersimpan aman di database &amp; hanya dapat diakses oleh Anda dan Manager HR</p>
+                </div>
+            </div>
+            <span class="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-mono text-emerald-400 font-semibold w-fit">
+                {{ $userDocuments->count() }} Berkas Tersimpan
+            </span>
+        </div>
+
+        <form action="{{ route('profile.documents.store') }}" method="POST" enctype="multipart/form-data" class="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-xl bg-[#151922] border border-slate-800">
+            @csrf
+            <div>
+                <label class="block text-xs font-mono uppercase tracking-wider text-tertiary mb-1">Judul Berkas / Sertifikat</label>
+                <input type="text" name="title" required placeholder="Contoh: Sertifikat JLPT N3 / Ijazah S1" class="w-full px-3 py-2 bg-surface-container border border-[#333539] rounded-lg text-xs text-on-surface focus:outline-none focus:border-emerald-500"/>
+            </div>
+
+            <div>
+                <label class="block text-xs font-mono uppercase tracking-wider text-tertiary mb-1">Kategori Berkas</label>
+                <select name="category" required class="w-full px-3 py-2 bg-surface-container border border-[#333539] rounded-lg text-xs text-on-surface focus:outline-none focus:border-emerald-500">
+                    @foreach($documentCategories as $catKey => $catLabel)
+                        <option value="{{ $catKey }}">{{ $catLabel }}</option>
+                    @endforeach
+                </select>
+            </div>
+
+            <div>
+                <label class="block text-xs font-mono uppercase tracking-wider text-tertiary mb-1">Pilih Berkas (PDF, JPG, PNG, DOC/DOCX &le; 10MB)</label>
+                <input type="file" name="document_file" required accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" class="w-full px-3 py-1.5 bg-surface-container border border-[#333539] rounded-lg text-xs text-on-surface"/>
+            </div>
+
+            <div>
+                <label class="block text-xs font-mono uppercase tracking-wider text-tertiary mb-1">Catatan (Opsional)</label>
+                <div class="flex gap-2">
+                    <input type="text" name="notes" placeholder="Nomor sertifikat / tahun terbit..." class="flex-1 px-3 py-2 bg-surface-container border border-[#333539] rounded-lg text-xs text-on-surface focus:outline-none focus:border-emerald-500"/>
+                    <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold shrink-0 flex items-center gap-1.5 transition-colors">
+                        <span class="material-symbols-outlined text-sm">upload_file</span>
+                        <span>Unggah</span>
+                    </button>
+                </div>
+            </div>
+        </form>
+
+        <div class="overflow-x-auto rounded-xl border border-slate-800">
+            <table class="w-full text-left text-xs">
+                <thead class="bg-[#121620] text-slate-400 font-mono uppercase text-[10px] border-b border-slate-800">
+                    <tr>
+                        <th class="p-3">Nama Berkas &amp; Catatan</th>
+                        <th class="p-3">Kategori</th>
+                        <th class="p-3">File &amp; Ukuran</th>
+                        <th class="p-3">Diunggah</th>
+                        <th class="p-3 text-right">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-800/60 bg-[#161a25]">
+                    @forelse($userDocuments as $doc)
+                        <tr class="hover:bg-slate-800/40 transition-colors">
+                            <td class="p-3">
+                                <div class="font-semibold text-white">{{ $doc->title }}</div>
+                                @if($doc->notes)
+                                    <div class="text-[11px] text-slate-400 mt-0.5">{{ $doc->notes }}</div>
+                                @endif
+                            </td>
+                            <td class="p-3 whitespace-nowrap">
+                                <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                                    {{ $doc->category_label }}
+                                </span>
+                            </td>
+                            <td class="p-3 font-mono text-[11px] text-slate-300">
+                                <div>{{ $doc->original_filename }}</div>
+                                <div class="text-[10px] text-slate-500">{{ $doc->formatted_size }}</div>
+                            </td>
+                            <td class="p-3 font-mono text-[11px] text-slate-400 whitespace-nowrap">
+                                {{ $doc->created_at->translatedFormat('d M Y, H:i') }}
+                            </td>
+                            <td class="p-3 text-right whitespace-nowrap">
+                                <div class="inline-flex items-center gap-1.5">
+                                    <a href="{{ route('profile.documents.view', $doc->id) }}" target="_blank" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-semibold inline-flex items-center gap-1 transition-colors">
+                                        <span class="material-symbols-outlined text-xs">visibility</span>
+                                        <span>Lihat</span>
+                                    </a>
+                                    <form action="{{ route('profile.documents.destroy', $doc->id) }}" method="POST" onsubmit="return confirm('Hapus berkas {{ $doc->title }} dari database?');" class="inline">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="px-2 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 text-[11px] inline-flex items-center transition-colors" title="Hapus Berkas">
+                                            <span class="material-symbols-outlined text-xs">delete</span>
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="5" class="p-6 text-center text-slate-500 font-mono">
+                                Belum ada berkas pendukung / sertifikat yang diunggah.
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Modal Kamera Langsung untuk Foto Profil Acuan Face ID (Tanpa backdrop-blur) -->
+    <div x-cloak x-show="cameraModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85">
+        <div class="bg-[#151922] border border-slate-700 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl" @click.away="if(!cameraSaving) closeFaceCameraModal()">
+            <div class="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between bg-slate-900/90">
+                <div class="flex items-center gap-2">
+                    <span class="material-symbols-outlined text-rose-500">photo_camera</span>
+                    <h3 class="font-headline font-bold text-sm text-white">Ambil Foto Profil Face ID (Kamera Langsung)</h3>
+                </div>
+                <button type="button" @click="closeFaceCameraModal()" :disabled="cameraSaving" class="text-slate-400 hover:text-white p-1">
+                    <span class="material-symbols-outlined text-lg">close</span>
+                </button>
+            </div>
+
+            <div class="p-4 space-y-3.5">
+                <div class="relative w-full rounded-xl overflow-hidden bg-black border border-slate-700 flex items-center justify-center" style="height: 290px;">
+                    <video x-ref="profileVideo" autoplay playsinline muted x-show="!capturedPhotoData" style="width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1);"></video>
+                    <img x-show="capturedPhotoData" :src="capturedPhotoData" alt="Pratinjau Foto Kamera" style="width: 100%; height: 100%; object-fit: cover;" />
+                    <canvas x-ref="profileCanvas" class="hidden"></canvas>
+
+                    <div x-show="!cameraActive && !capturedPhotoData" class="absolute inset-0 bg-slate-950 flex flex-col items-center justify-center p-5 text-center space-y-2">
+                        <template x-if="cameraLoading">
+                            <div class="space-y-1">
+                                <span class="material-symbols-outlined text-3xl text-rose-500 animate-spin">sync</span>
+                                <p class="text-xs font-mono text-white">Menghubungkan kamera perangkat...</p>
+                            </div>
+                        </template>
+                        <template x-if="cameraError && !cameraLoading">
+                            <div class="space-y-2">
+                                <span class="material-symbols-outlined text-3xl text-rose-400">videocam_off</span>
+                                <p class="text-xs font-mono text-rose-400" x-text="cameraError"></p>
+                                <button type="button" @click="startFaceCamera()" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold">Coba Lagi</button>
+                            </div>
+                        </template>
+                    </div>
+
+                    <button type="button" @click="flipFaceCamera()" x-show="!capturedPhotoData" class="absolute top-3 right-3 p-2 rounded-full bg-slate-900/80 text-white border border-slate-700" title="Ganti Kamera">
+                        <span class="material-symbols-outlined text-sm">flip_camera_ios</span>
+                    </button>
+                </div>
+
+                <div class="flex items-center gap-2.5">
+                    <template x-if="!capturedPhotoData">
+                        <button type="button" @click="captureSnapshot()" :disabled="!cameraActive" class="w-full py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-bold text-xs flex items-center justify-center gap-2">
+                            <span class="material-symbols-outlined text-base">camera</span>
+                            <span>Ambil Foto Saat Ini</span>
+                        </button>
+                    </template>
+                    <template x-if="capturedPhotoData">
+                        <div class="flex items-center gap-2 w-full">
+                            <button type="button" @click="capturedPhotoData = ''; startFaceCamera()" :disabled="cameraSaving" class="w-1/3 py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold">
+                                Ulangi
+                            </button>
+                            <button type="button" @click="saveCapturedFacePhoto()" :disabled="cameraSaving" class="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+                                <span class="material-symbols-outlined text-base">check_circle</span>
+                                <span x-text="cameraSaving ? 'Menyimpan...' : 'Gunakan & Simpan Foto'"></span>
+                            </button>
+                        </div>
+                    </template>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <!-- ============================================================== -->
     <!-- SECTION 4: PERANGKAT AKTIF (MAKSIMAL 3 DEVICE BERSAMAAN)        -->
@@ -488,4 +651,146 @@
     </div>
 
 </div>
+
+<script>
+function profilePageComponent() {
+    return {
+        activeTab: 'general',
+        hasFaceReference: {{ $user->hasVerifiedFaceProfile() ? 'true' : 'false' }},
+        avatarPreview: @json($employee?->face_reference_url ?? ($employee?->avatar_url ?? 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200')),
+        capturedPhotoData: '',
+        cameraModalOpen: false,
+        cameraActive: false,
+        cameraLoading: false,
+        cameraError: '',
+        cameraFacingMode: 'user',
+        cameraSaving: false,
+        cameraStatusMsg: '',
+        videoStream: null,
+
+        openFaceCameraModal() {
+            this.cameraModalOpen = true;
+            this.cameraStatusMsg = '';
+            setTimeout(() => this.startFaceCamera(), 80);
+        },
+
+        closeFaceCameraModal() {
+            this.stopFaceCamera();
+            this.cameraModalOpen = false;
+        },
+
+        flipFaceCamera() {
+            this.cameraFacingMode = (this.cameraFacingMode === 'user') ? 'environment' : 'user';
+            this.startFaceCamera();
+        },
+
+        async startFaceCamera() {
+            this.cameraError = '';
+            this.cameraLoading = true;
+            this.cameraActive = false;
+            this.stopFaceCamera();
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                this.cameraError = 'Peramban tidak mendukung akses kamera langsung.';
+                this.cameraLoading = false;
+                return;
+            }
+
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: this.cameraFacingMode, width: { ideal: 640 }, height: { ideal: 480 } },
+                    audio: false
+                });
+                this.videoStream = stream;
+                const video = this.$refs.profileVideo;
+                if (video) {
+                    video.srcObject = stream;
+                    await video.play().catch(() => {});
+                    this.cameraActive = true;
+                }
+            } catch (err) {
+                try {
+                    const fallbackStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+                    this.videoStream = fallbackStream;
+                    const video = this.$refs.profileVideo;
+                    if (video) {
+                        video.srcObject = fallbackStream;
+                        await video.play().catch(() => {});
+                        this.cameraActive = true;
+                    }
+                } catch (err2) {
+                    this.cameraError = 'Akses kamera ditolak atau kamera tidak tersedia di perangkat Anda.';
+                }
+            } finally {
+                this.cameraLoading = false;
+            }
+        },
+
+        stopFaceCamera() {
+            if (this.videoStream) {
+                this.videoStream.getTracks().forEach(t => t.stop());
+                this.videoStream = null;
+            }
+            this.cameraActive = false;
+        },
+
+        captureSnapshot() {
+            const video = this.$refs.profileVideo;
+            const canvas = this.$refs.profileCanvas;
+            if (!video || !canvas) return;
+
+            const w = video.videoWidth || 640;
+            const h = video.videoHeight || 480;
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+
+            if (this.cameraFacingMode === 'user') {
+                ctx.translate(w, 0);
+                ctx.scale(-1, 1);
+                ctx.drawImage(video, 0, 0, w, h);
+                ctx.setTransform(1, 0, 0, 1, 0, 0);
+            } else {
+                ctx.drawImage(video, 0, 0, w, h);
+            }
+
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+            this.capturedPhotoData = dataUrl;
+            this.avatarPreview = dataUrl;
+            this.stopFaceCamera();
+        },
+
+        async saveCapturedFacePhoto() {
+            if (!this.capturedPhotoData) return;
+            this.cameraSaving = true;
+            this.cameraStatusMsg = '';
+            try {
+                const res = await fetch('{{ route('profile.captureFacePhoto') }}', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                    },
+                    body: JSON.stringify({ photo: this.capturedPhotoData })
+                });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    this.hasFaceReference = true;
+                    this.avatarPreview = data.avatar_url || this.capturedPhotoData;
+                    this.capturedPhotoData = '';
+                    this.cameraModalOpen = false;
+                    this.cameraStatusMsg = data.message || 'Foto profil kamera berhasil disimpan sebagai acuan Face ID.';
+                } else {
+                    this.cameraError = data.message || 'Gagal menyimpan foto profil kamera.';
+                }
+            } catch (e) {
+                this.cameraError = 'Terjadi gangguan jaringan saat menyimpan foto profil kamera.';
+            } finally {
+                this.cameraSaving = false;
+            }
+        }
+    };
+}
+</script>
 @endsection

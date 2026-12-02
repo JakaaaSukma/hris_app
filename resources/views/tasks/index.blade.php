@@ -197,6 +197,8 @@
                                             'pic_role' => $t->assignedEmployee?->role_title ?? ($t->scope === 'department' ? 'Divisi ' . $t->department : '—'),
                                             'pic_avatar' => $t->assignedEmployee?->avatar_url ?? 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=60',
                                             'update_url' => route('tasks.updateProgress', $t->id),
+                                            'can_delete' => (bool) ($currentUser && (int) $t->created_by === (int) $currentUser->id),
+                                            'delete_url' => route('tasks.destroy', $t->id),
                                         ]) }}; detailTaskModal = true"
                                         class="text-left group flex flex-col focus:outline-none">
                                     <div class="font-semibold text-sm text-on-surface group-hover:text-primary-container transition-colors flex items-center gap-1.5 flex-wrap">
@@ -287,6 +289,8 @@
                                                 'pic_role' => $t->assignedEmployee?->role_title ?? ($t->scope === 'department' ? 'Divisi ' . $t->department : '—'),
                                                 'pic_avatar' => $t->assignedEmployee?->avatar_url ?? 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=60',
                                                 'update_url' => route('tasks.updateProgress', $t->id),
+                                                'can_delete' => (bool) ($currentUser && (int) $t->created_by === (int) $currentUser->id),
+                                                'delete_url' => route('tasks.destroy', $t->id),
                                             ]) }}; detailTaskModal = true"
                                             class="inline-flex items-center gap-1 px-2 py-1 rounded bg-surface-container-high hover:bg-surface-bright text-xs font-medium text-tertiary hover:text-on-surface border border-[#333539] transition-colors"
                                             title="Lihat Detail Task">
@@ -308,6 +312,19 @@
                                             <span class="material-symbols-outlined text-sm">check</span>
                                         </button>
                                     </form>
+
+                                    @if($currentUser && (int) $t->created_by === (int) $currentUser->id)
+                                        <form action="{{ route('tasks.destroy', $t->id) }}" method="POST" class="inline"
+                                              onsubmit="return confirm('Hapus tugas \'{{ addslashes($t->title) }}\' secara permanen?');">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit"
+                                                    class="p-1 rounded bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 transition-colors"
+                                                    title="Hapus Tugas (Pembuat Task)">
+                                                <span class="material-symbols-outlined text-sm">delete</span>
+                                            </button>
+                                        </form>
+                                    @endif
                                 </div>
                             </td>
                         </tr>
@@ -586,7 +603,19 @@
             </div>
 
             <!-- Modal Footer -->
-            <div class="flex items-center justify-end pt-4 border-t border-[#282a2e] mt-4">
+            <div class="flex items-center justify-between pt-4 border-t border-[#282a2e] mt-4">
+                <div>
+                    <template x-if="detailTask?.can_delete">
+                        <form :action="detailTask.delete_url" method="POST" onsubmit="return confirm('Hapus tugas ini secara permanen?');">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit" class="px-3.5 py-2 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-semibold flex items-center gap-1.5 transition-colors">
+                                <span class="material-symbols-outlined text-sm">delete</span>
+                                <span>Hapus Tugas Saya</span>
+                            </button>
+                        </form>
+                    </template>
+                </div>
                 <button type="button" @click="detailTaskModal = false" class="px-4 py-2 bg-surface-container-high hover:bg-surface-bright text-xs text-on-surface rounded-lg transition-colors">
                     Tutup
                 </button>

@@ -53,6 +53,11 @@ class User extends Authenticatable
         return $this->belongsTo(Employee::class);
     }
 
+    public function documents()
+    {
+        return $this->hasMany(UserDocument::class);
+    }
+
     public function isDirektur(): bool
     {
         return $this->role === 'direktur';
@@ -88,6 +93,31 @@ class User extends Authenticatable
     public function canManageClientContracts(): bool
     {
         return $this->isSekretaris() || $this->isDirektur();
+    }
+
+    public function canViewClientContracts(): bool
+    {
+        // Sekretaris & Direktur, serta Manager HR dan seluruh Divisi Bisnis Development berhak memantau reminder & daftar MoU
+        return $this->canManageClientContracts()
+            || ($this->isHR() && $this->isManager())
+            || $this->isBisnisDevelopment();
+    }
+
+    public function hasVerifiedFaceProfile(): bool
+    {
+        if ($this->employee_id) {
+            return !empty(Employee::whereKey($this->employee_id)->value('face_reference_photo'));
+        }
+
+        return (bool) ($this->employee && !empty($this->employee->face_reference_photo));
+    }
+
+    public function canAccessUserDocuments(int $targetUserId): bool
+    {
+        // Pemilik berkas, Manager HR, atau Direktur Utama yang berhak mengakses dokumen pendukung profil
+        return (int) $this->id === $targetUserId
+            || ($this->isHR() && $this->isManager())
+            || $this->isDirektur();
     }
 
     public function isManager(): bool

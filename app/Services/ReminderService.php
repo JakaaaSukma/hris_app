@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\CalendarSchedule;
+use App\Models\ClientContract;
 use App\Models\FinanceInvoice;
 use App\Models\Task;
 use App\Models\User;
@@ -23,6 +24,7 @@ class ReminderService
         $tomorrow = Carbon::tomorrow();
         $calendarRemindersSent = 0;
         $taskRemindersSent = 0;
+        $faceProfileRemindersSent = 0;
 
         // ==========================================
         // 1. REMINDER PENJADWALAN: 1 HARI SEBELUM JADWAL
@@ -256,10 +258,117 @@ class ReminderService
             }
         }
 
+        // ==========================================
+        // 4. REMINDER MASA BERLAKU KONTRAK / MoU (<= 30 HARI & EXPIRED <= 7 HARI)
+        // Penerima: Sekretaris Direktur, Direktur Utama, Manager HR, & Seluruh Divisi Bisnis Development
+        // ==========================================
+        $mouRemindersSent = 0;
+        if (Schema::hasTable('client_contracts')) {
+            $expiringContracts = ClientContract::where('status', 'active')
+                ->whereNotNull('end_date')
+                ->whereDate('end_date', '<=', $today->copy()->addDays(30)->toDateString())
+                ->whereDate('end_date', '>=', $today->copy()->subDays(7)->toDateString())
+                ->get();
+
+            if ($expiringContracts->isNotEmpty()) {
+                $mouRecipients = User::whereIn('role', ['direktur', 'sekretaris', 'sekretaris_direktur'])
+                    ->orWhere(function ($q) {
+                        $q->whereRaw('LOWER(department) = ?', ['hr'])
+                          ->where('role', 'manager');
+                    })
+                    ->orWhereRaw('LOWER(department) = ?', ['bisnis development'])
+                    ->get();
+
+                if ($targetUserId) {
+                    $mouRecipients = $mouRecipients->where('id', $targetUserId);
+                }
+
+                $mouRecipients = $mouRecipients->unique('id');
+
+                foreach ($expiringContracts as $contract) {
+                    $daysRemaining = $contract->days_remaining;
+                    $endFormatted = Carbon::parse($contract->end_date)->translatedFormat('d F Y');
+
+                    if ($daysRemaining < 0) {
+                        $lateDays = abs($daysRemaining);
+                        $mouTitle = "Reminder MoU Kedaluwarsa ({$lateDays} Hari Lalu): {$contract->contract_number}";
+                        $mouBody = "Kontrak/MoU {$contract->client_name} ('{$contract->title}') telah berakhir pada {$endFormatted}. Segera evaluasi tindak lanjut.";
+                        $mouColor = 'rose';
+                        $urgencyParam = 'expired';
+                    } elseif ($daysRemaining === 0) {
+                        $mouTitle = "Reminder MoU Berakhir HARI INI: {$contract->contract_number}";
+                        $mouBody = "Kontrak/MoU {$contract->client_name} ('{$contract->title}') berakhir hari ini ({$endFormatted}).";
+                        $mouColor = 'rose';
+                        $urgencyParam = 'critical';
+                    } else {
+                        $mouTitle = "Reminder MoU (H-{$daysRemaining}): {$contract->contract_number}";
+                        $mouBody = "Kontrak/MoU {$contract->client_name} ('{$contract->title}') akan berakhir dalam {$daysRemaining} hari ({$endFormatted}).";
+                        $mouColor = $daysRemaining <= 14 ? 'rose' : 'amber';
+                        $urgencyParam = $daysRemaining <= 14 ? 'critical' : 'warning';
+                    }
+
+                    foreach ($mouRecipients as $recipient) {
+                        $tag = "mou_reminder_{$contract->id}_{$today->toDateString()}";
+                        $alreadySent = DB::table('notifications')
+                            ->where('notifiable_id', $recipient->id)
+                            ->where('notifiable_type', User::class)
+                            ->where('data', 'like', "%{$tag}%")
+                            ->exists();
+
+                        if (!$alreadySent) {
+                            $recipient->notify(new GeneralNotification(
+                                $mouTitle,
+                                "{$mouBody} [tag:{$tag}]",
+                                route('secretary.contracts.index', ['urgency' => $urgencyParam]),
+                                'handshake',
+                                $mouColor
+                            ));
+                            $mouRemindersSent++;
+                        }
+                    }
+                }
+            }
+        }
+
+        // ==========================================
+        // 5. REMINDER WAJIB FOTO PROFIL KAMERA (ACUAN FACE ID)
+        // ==========================================
+        if (Schema::hasColumn('employees', 'face_reference_photo')) {
+            $usersMissingFacePhoto = User::whereNotNull('employee_id')
+                ->when($targetUserId, fn ($q) => $q->where('id', $targetUserId))
+                ->whereHas('employee', function ($q) {
+                    $q->whereNull('face_reference_photo')
+                      ->orWhere('face_reference_photo', '');
+                })
+                ->get();
+
+            foreach ($usersMissingFacePhoto as $recipient) {
+                $tag = "face_profile_reminder_{$recipient->id}_{$today->toDateString()}";
+                $alreadySent = DB::table('notifications')
+                    ->where('notifiable_id', $recipient->id)
+                    ->where('notifiable_type', User::class)
+                    ->where('data', 'like', "%{$tag}%")
+                    ->exists();
+
+                if (!$alreadySent) {
+                    $recipient->notify(new GeneralNotification(
+                        'Peringatan Wajib: Perbarui Foto Profil Anda',
+                        "Anda belum memiliki foto profil kamera langsung sebagai acuan absensi Face ID. Segera buka Pengaturan Profil untuk mengambil foto wajah Anda saat ini. [tag:{$tag}]",
+                        route('profile.edit'),
+                        'photo_camera_front',
+                        'amber'
+                    ));
+                    $faceProfileRemindersSent++;
+                }
+            }
+        }
+
         return [
             'calendar_reminders' => $calendarRemindersSent,
             'task_reminders' => $taskRemindersSent,
             'invoice_reminders' => $invoiceRemindersSent,
+            'mou_reminders' => $mouRemindersSent,
+            'face_profile_reminders' => $faceProfileRemindersSent,
             'processed_at' => now()->toDateTimeString(),
         ];
     }

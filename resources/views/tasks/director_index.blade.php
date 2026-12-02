@@ -189,23 +189,38 @@
                                 </div>
                             </td>
                             <td class="px-5 py-4 text-right">
-                                @if($t->status === 'completed')
-                                    <span class="px-2.5 py-1 rounded bg-emerald-950/60 border border-emerald-500/20 text-emerald-400 font-mono text-[10px] font-bold">
-                                        COMPLETED
-                                    </span>
-                                @elseif($t->status === 'in_progress')
-                                    <span class="px-2.5 py-1 rounded bg-blue-950/60 border border-blue-500/20 text-blue-400 font-mono text-[10px] font-semibold">
-                                        IN PROGRESS
-                                    </span>
-                                @elseif($t->status === 'review')
-                                    <span class="px-2.5 py-1 rounded bg-purple-950/60 border border-purple-500/20 text-purple-400 font-mono text-[10px] font-semibold">
-                                        REVIEW
-                                    </span>
-                                @else
-                                    <span class="px-2.5 py-1 rounded bg-surface-container text-tertiary font-mono text-[10px]">
-                                        TO DO
-                                    </span>
-                                @endif
+                                <div class="inline-flex items-center justify-end gap-2">
+                                    @if($t->status === 'completed')
+                                        <span class="px-2.5 py-1 rounded bg-emerald-950/60 border border-emerald-500/20 text-emerald-400 font-mono text-[10px] font-bold">
+                                            COMPLETED
+                                        </span>
+                                    @elseif($t->status === 'in_progress')
+                                        <span class="px-2.5 py-1 rounded bg-blue-950/60 border border-blue-500/20 text-blue-400 font-mono text-[10px] font-semibold">
+                                            IN PROGRESS
+                                        </span>
+                                    @elseif($t->status === 'review')
+                                        <span class="px-2.5 py-1 rounded bg-purple-950/60 border border-purple-500/20 text-purple-400 font-mono text-[10px] font-semibold">
+                                            REVIEW
+                                        </span>
+                                    @else
+                                        <span class="px-2.5 py-1 rounded bg-surface-container text-tertiary font-mono text-[10px]">
+                                            TO DO
+                                        </span>
+                                    @endif
+
+                                    @if($currentUser && (int) $t->created_by === (int) $currentUser->id)
+                                        <form action="{{ route('tasks.destroy', $t->id) }}" method="POST" class="inline"
+                                              onsubmit="return confirm('Hapus tugas \'{{ addslashes($t->title) }}\' secara permanen?');">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit"
+                                                    class="p-1 rounded bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 transition-colors"
+                                                    title="Hapus Tugas (Pembuat Task)">
+                                                <span class="material-symbols-outlined text-sm">delete</span>
+                                            </button>
+                                        </form>
+                                    @endif
+                                </div>
                             </td>
                         </tr>
                     @empty
