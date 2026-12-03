@@ -88,7 +88,38 @@ class DashboardApiController extends Controller
             })
             ->count();
 
-        // 7. Geofence Configuration
+        // 7. Hitung Tugas Aktif & Kontrak/MoU Segera Berakhir (Bila Berwenang)
+        $activeTasksQuery = \App\Models\Task::where('status', '!=', 'completed');
+        if ($user->isDirektur()) {
+            // Direktur melihat semua tugas aktif
+        } elseif ($user->isManager()) {
+            $activeTasksQuery->where('department', $user->department);
+        } else {
+            $activeTasksQuery->where('department', $user->department)
+                ->where(function ($q) use ($employee) {
+                    $q->where('scope', 'department')
+                      ->orWhere('assigned_to', $employee->id)
+                      ->orWhere('created_by', $employee->id);
+                });
+        }
+        $activeTasksCount = $activeTasksQuery->count();
+
+        $contractsExpiringCount = 0;
+        if ($user->canViewClientContracts()) {
+            $contractsExpiringCount = \App\Models\ClientContract::where('status', 'active')
+                ->whereNotNull('end_date')
+                ->whereDate('end_date', '<=', $now->copy()->addDays(30)->toDateString())
+                ->count();
+        }
+
+        $hasVerifiedFaceProfile = $user->hasVerifiedFaceProfile();
+        $faceRefUrl = null;
+        if ($hasVerifiedFaceProfile) {
+            $ver = $employee->face_reference_captured_at?->timestamp ?? $employee->updated_at?->timestamp ?? time();
+            $faceRefUrl = route('api.auth.avatar', $employee->id) . '?v=' . $ver;
+        }
+
+        // 8. Geofence Configuration
         $officeLat = (float) config('app.office_latitude', env('OFFICE_LATITUDE', -6.2614075));
         $officeLng = (float) config('app.office_longitude', env('OFFICE_LONGITUDE', 106.4433519));
         $officeRadius = (int) config('app.office_radius_meters', env('OFFICE_RADIUS_METERS', 500));
@@ -103,6 +134,8 @@ class DashboardApiController extends Controller
                     'department' => $user->department,
                     'position' => $employee->position,
                     'nip' => $employee->nip,
+                    'has_verified_face_profile' => $hasVerifiedFaceProfile,
+                    'face_reference_url' => $faceRefUrl,
                 ],
                 'date_info' => [
                     'date' => $today,
@@ -134,6 +167,10 @@ class DashboardApiController extends Controller
                 ],
                 'notifications_count' => $unreadNotifCount,
                 'today_schedules_count' => $todaySchedulesCount,
+                'active_tasks_count' => $activeTasksCount,
+                'contracts_expiring_count' => $contractsExpiringCount,
+                'can_view_client_contracts' => $user->canViewClientContracts(),
+                'has_verified_face_profile' => $hasVerifiedFaceProfile,
                 'office_config' => [
                     'office_name' => config('app.office_name', env('OFFICE_NAME', 'SMK & LPK Gyokai Indonesia')),
                     'office_address' => config('app.office_address', env('OFFICE_ADDRESS', 'Jl.Pesona Wibawa Praja, Jeungjing, Kec. Cisoka, Kabupaten Tangerang, Banten 15730')),

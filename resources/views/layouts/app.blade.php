@@ -544,7 +544,8 @@
                             </div>
                             <span class="font-mono text-[10px] text-[var(--color-text-muted)]">{{ auth()->user()->employee->role_title ?? (auth()->user()->department ?? 'Staff') }}</span>
                         </div>
-                        <img src="{{ auth()->user()->employee->avatar_url ?? 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=120' }}"
+                        <img id="navbar-user-avatar"
+                             src="{{ auth()->user()->employee->face_reference_url ?? (auth()->user()->employee->avatar_url ?? 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=120') }}"
                              alt="{{ auth()->user()->name ?? 'Avatar Pengguna' }}"
                              width="36"
                              height="36"

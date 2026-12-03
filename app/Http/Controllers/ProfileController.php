@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Models\Employee;
 use App\Models\UserDocument;
+use App\Services\FaceReferenceService;
 use App\Services\TwoFactorOtpService;
 use App\Traits\ValidatesFileUpload;
 use Illuminate\Http\Request;
@@ -150,7 +151,11 @@ class ProfileController extends Controller
         // Handle Foto Profil Kamera Langsung (Acuan Face ID)
         $avatarPath = null;
         if ($request->filled('live_avatar_photo')) {
-            $saveResult = $this->saveLiveCameraAvatar($user, $employee, $request->input('live_avatar_photo'));
+            $saveResult = app(FaceReferenceService::class)->saveLiveCameraAvatar(
+                $user,
+                $employee,
+                $request->input('live_avatar_photo')
+            );
             if (!$saveResult['success']) {
                 return back()->withErrors(['live_avatar_photo' => $saveResult['message']])->withInput();
             }
@@ -244,7 +249,7 @@ class ProfileController extends Controller
     /**
      * Simpan Foto Profil Hasil Pengambilan Kamera Langsung Sebagai Acuan Face ID.
      */
-    public function captureFacePhoto(Request $request)
+    public function captureFacePhoto(Request $request, FaceReferenceService $faceService)
     {
         $user = Auth::user();
         $employee = $user->employee;
@@ -262,7 +267,7 @@ class ProfileController extends Controller
             'photo.required' => 'Ambil foto wajah melalui kamera terlebih dahulu.',
         ]);
 
-        $saveResult = $this->saveLiveCameraAvatar($user, $employee, $request->input('photo'));
+        $saveResult = $faceService->saveLiveCameraAvatar($user, $employee, $request->input('photo'));
         if (!$saveResult['success']) {
             return $request->expectsJson()
                 ? response()->json(['success' => false, 'message' => $saveResult['message']], 422)
@@ -290,31 +295,11 @@ class ProfileController extends Controller
     /**
      * Stream Foto Profil Acuan Face ID secara Aman (Bypass cPanel Symlink).
      */
-    public function streamAvatar($employeeId)
+    public function streamAvatar($employeeId, FaceReferenceService $faceService)
     {
         $employee = Employee::findOrFail($employeeId);
 
-        if (empty($employee->face_reference_photo)) {
-            abort(404, 'Foto acuan Face ID belum tersedia.');
-        }
-
-        $disk = Storage::disk('public');
-        if ($disk->exists($employee->face_reference_photo)) {
-            return response($disk->get($employee->face_reference_photo), 200, [
-                'Content-Type' => $disk->mimeType($employee->face_reference_photo) ?: 'image/jpeg',
-                'Cache-Control' => 'private, max-age=3600',
-            ]);
-        }
-
-        $fullPath = storage_path('app/public/' . $employee->face_reference_photo);
-        if (file_exists($fullPath)) {
-            return response(file_get_contents($fullPath), 200, [
-                'Content-Type' => mime_content_type($fullPath) ?: 'image/jpeg',
-                'Cache-Control' => 'private, max-age=3600',
-            ]);
-        }
-
-        abort(404, 'Berkas foto profil tidak ditemukan.');
+        return $faceService->streamAvatarResponse($employee);
     }
 
     /**
@@ -421,46 +406,5 @@ class ProfileController extends Controller
         );
 
         return back()->with('success', "Berkas '{$title}' berhasil dihapus.");
-    }
-
-    private function saveLiveCameraAvatar(User $user, ?Employee $employee, string $base64Data): array
-    {
-        if (!$employee) {
-            return ['success' => false, 'message' => 'Data karyawan belum terhubung dengan akun ini.'];
-        }
-
-        if (!preg_match('/^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+\/=]+)$/', trim($base64Data), $matches)) {
-            return ['success' => false, 'message' => 'Format foto kamera tidak valid. Gunakan pengambilan kamera langsung.'];
-        }
-
-        $decoded = base64_decode($matches[2], true);
-        if ($decoded === false || strlen($decoded) < 32) {
-            return ['success' => false, 'message' => 'Data gambar kamera rusak atau kosong.'];
-        }
-
-        if (strlen($decoded) > 4 * 1024 * 1024) {
-            return ['success' => false, 'message' => 'Ukuran foto kamera melebihi batas maksimal 4 MB.'];
-        }
-
-        if (@getimagesizefromstring($decoded) === false) {
-            return ['success' => false, 'message' => 'Berkas tangkapan kamera bukan gambar valid.'];
-        }
-
-        $ext = $matches[1] === 'jpeg' ? 'jpg' : strtolower($matches[1]);
-        $newPath = 'face_references/emp_' . $employee->id . '_' . time() . '.' . $ext;
-
-        if (!empty($employee->face_reference_photo) && Storage::disk('public')->exists($employee->face_reference_photo)) {
-            Storage::disk('public')->delete($employee->face_reference_photo);
-        }
-
-        Storage::disk('public')->put($newPath, $decoded);
-
-        $avatarRoute = route('profile.avatar', $employee->id) . '?v=' . time();
-        $employee->face_reference_photo = $newPath;
-        $employee->face_reference_captured_at = now();
-        $employee->avatar_url = $avatarRoute;
-        $employee->save();
-
-        return ['success' => true, 'avatar_url' => $avatarRoute];
     }
 }

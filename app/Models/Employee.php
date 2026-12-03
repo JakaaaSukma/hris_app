@@ -12,6 +12,8 @@ class Employee extends Model
 
     protected $guarded = ['id'];
 
+    protected $hidden = ['face_reference_data'];
+
     protected $casts = [
         'face_reference_captured_at' => 'datetime',
     ];
@@ -78,10 +80,32 @@ class Employee extends Model
 
     public function getFaceReferenceUrlAttribute(): ?string
     {
-        if (empty($this->face_reference_photo)) {
+        $hasData = !empty($this->face_reference_data);
+        if (!$hasData && empty($this->face_reference_photo)) {
             return null;
         }
 
-        return route('profile.avatar', $this->id);
+        $relativePath = parse_url(route('profile.avatar', $this->id), PHP_URL_PATH) ?: route('profile.avatar', $this->id, false);
+        $version = $this->face_reference_captured_at?->timestamp ?? '1';
+
+        return $relativePath . '?v=' . $version;
+    }
+
+    public function getAvatarUrlAttribute(?string $value): ?string
+    {
+        $faceUrl = $this->face_reference_url;
+        if ($faceUrl) {
+            return $faceUrl;
+        }
+
+        if ($value && str_contains($value, '/profile/avatar/')) {
+            $path = parse_url($value, PHP_URL_PATH);
+            $query = parse_url($value, PHP_URL_QUERY);
+            if ($path) {
+                return $path . ($query ? '?' . $query : '');
+            }
+        }
+
+        return $value;
     }
 }

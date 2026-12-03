@@ -52,7 +52,9 @@
             <div class="flex flex-col sm:flex-row items-center sm:items-start gap-6">
                 <!-- Avatar Preview -->
                 <div class="relative group shrink-0">
-                    <img :src="avatarPreview"
+                    <img src="{{ $employee?->face_reference_url ?? ($employee?->avatar_url ?? 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200') }}"
+                         :src="avatarPreview"
+                         x-on:error="if (fallbackAvatar && avatarPreview !== fallbackAvatar) avatarPreview = fallbackAvatar"
                          alt="{{ $user->name }}"
                          class="w-28 h-28 rounded-2xl object-cover ring-4 ring-primary-container/30 shadow-xl bg-surface-container"/>
                     <button type="button"
@@ -657,6 +659,7 @@ function profilePageComponent() {
     return {
         activeTab: 'general',
         hasFaceReference: {{ $user->hasVerifiedFaceProfile() ? 'true' : 'false' }},
+        fallbackAvatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200',
         avatarPreview: @json($employee?->face_reference_url ?? ($employee?->avatar_url ?? 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200')),
         capturedPhotoData: '',
         cameraModalOpen: false,
@@ -777,7 +780,12 @@ function profilePageComponent() {
                 const data = await res.json();
                 if (res.ok && data.success) {
                     this.hasFaceReference = true;
-                    this.avatarPreview = data.avatar_url || this.capturedPhotoData;
+                    const verifiedUrl = data.avatar_url || this.capturedPhotoData;
+                    this.avatarPreview = verifiedUrl;
+                    const navAvatar = document.getElementById('navbar-user-avatar');
+                    if (navAvatar && verifiedUrl) {
+                        navAvatar.src = verifiedUrl;
+                    }
                     this.capturedPhotoData = '';
                     this.cameraModalOpen = false;
                     this.cameraStatusMsg = data.message || 'Foto profil kamera berhasil disimpan sebagai acuan Face ID.';

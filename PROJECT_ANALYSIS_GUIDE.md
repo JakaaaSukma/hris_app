@@ -216,10 +216,14 @@ hris_app/
 │   ├── Http/Controllers/
 │   │   ├── Api/
 │   │   │   ├── AdmsAttendanceController.php  # Integrasi mesin fingerprint Solution X609 (ADMS)
-│   │   │   ├── AuthApiController.php         # REST API Mobile: Login Sanctum, Profil & Sesi
+│   │   │   ├── AuthApiController.php         # REST API Mobile: Login Sanctum, Face Profile, 2FA OTP & Sesi
 │   │   │   ├── AttendanceApiController.php   # REST API Mobile: Presensi Face ID, Geofence GPS & Anti Fake GPS
+│   │   │   ├── CalendarApiController.php     # REST API Mobile: Kalender Kerja & Agenda Multi-Scope
+│   │   │   ├── ContractApiController.php     # REST API Mobile: Monitoring Kontrak & MoU Klien (Read-Only)
+│   │   │   ├── DashboardApiController.php    # REST API Mobile: Ringkasan Metrik, Tugas, MoU & Notifikasi
 │   │   │   ├── LeaveApiController.php        # REST API Mobile: Cuti, Two-Tier Approval & Kuota
-│   │   │   └── DashboardApiController.php    # REST API Mobile: Ringkasan Metrik & Notifikasi
+│   │   │   ├── ProfileDocumentApiController.php # REST API Mobile: Berkas Pendukung Profil (DB)
+│   │   │   └── TaskApiController.php         # REST API Mobile: Manajemen Tugas, Progres & Hapus Pembuat
 │   │   ├── AttendanceController.php         # Absensi Web, Clock-In/Out, Filter Rentang Tanggal
 │   │   ├── AuthController.php               # Login/Logout & Multi-Role Redirect
 │   │   ├── CalendarController.php           # Kalender, Jadwal Kerja, Multi-Scope & Approval
@@ -470,6 +474,23 @@ hris_app/
 ---
 
 ## 12. Riwayat Pembaruan Dokumentasi (Changelog)
+- **2026-12-03:** **Perbaikan Foto Profil Kamera Tidak Muncul (Spasi Pra-`<?php` `routes/web.php` + DB Base64 Hybrid Storage + Relative Avatar Stream URL):**
+  - *Root Cause:* (1) Terdapat 4 spasi sebelum `<?php` pada baris 1 [routes/web.php](file:///Applications/XAMPP/xamppfiles/htdocs/hris_app/routes/web.php) yang menyebabkan setiap respons biner HTTP (`streamAvatar`, `viewDocument`, dll.) diawali 4 byte spasi sehingga gambar gagal di-decode peramban (`naturalWidth = 0` / broken image). (2) Pada server live/cPanel di balik proxy HTTPS (`APP_URL=http://...`) atau folder `storage/app/public` non-writable (`throw => false`), `route('profile.avatar', ...)` dapat menghasilkan URL `http://` (terblokir Mixed Content pada HTTPS) serta stream avatar gagal 404/500 ketika file fisik atau `ext-fileinfo` bermasalah.
+  - *Perbaikan:* Menghapus spasi pra-`<?php` di [routes/web.php](file:///Applications/XAMPP/xamppfiles/htdocs/hris_app/routes/web.php), menambahkan migrasi `2026_12_03_100000_add_face_reference_data_to_employees_table.php` (`face_reference_data` `longText` & `face_reference_mime`), memperbarui [FaceReferenceService.php](file:///Applications/XAMPP/xamppfiles/htdocs/hris_app/app/Services/FaceReferenceService.php) agar menyimpan salinan base64 di database + fallback streaming aman tanpa `mimeType()` Flysystem, menormalisasi URL relatif `/profile/avatar/{employee}?v=...` pada [Employee.php](file:///Applications/XAMPP/xamppfiles/htdocs/hris_app/app/Models/Employee.php), serta menyinkronkan preview [profile/edit.blade.php](file:///Applications/XAMPP/xamppfiles/htdocs/hris_app/resources/views/profile/edit.blade.php) & avatar navbar [layouts/app.blade.php](file:///Applications/XAMPP/xamppfiles/htdocs/hris_app/resources/views/layouts/app.blade.php).
+
+- **2026-12-02 (Mobile v1.3.0):** **Sinkronisasi Penuh Aplikasi Mobile HRIS dengan Pembaruan Website Portal:**
+  1. *Shared Service & REST API Baru (`hris_app`):*
+     - Mengekstrak `App\Services\FaceReferenceService` untuk berbagi logika penyimpanan & stream foto acuan Face ID tanpa duplikasi antara `ProfileController` dan `AuthApiController`.
+     - Menambahkan endpoint API di `routes/api.php`: `POST /api/auth/face-photo`, `GET /api/auth/avatar/{employee}`, `POST /api/auth/password/send-otp`, `POST /api/auth/password/update`, `POST /api/auth/forgot-password/send-otp`, `POST /api/auth/forgot-password/reset`, `ProfileDocumentApiController` (`/api/profile/documents/*`), `TaskApiController` (`/api/tasks/*`), dan `ContractApiController` (`/api/contracts`).
+     - Memperkaya payload `AuthApiController` & `DashboardApiController@summary` dengan `has_verified_face_profile`, `face_reference_url`, `active_tasks_count`, `contracts_expiring_count`, dan hak akses terbaru (`can_view_client_contracts`, `can_manage_invoices`).
+  2. *Sinkronisasi Fitur & UI Mobile App (`mobile app hris` v1.3.0+10):*
+     - **Foto Acuan Face ID Kamera Langsung & Banner Peringatan Global:** Menambahkan `LiveFaceProfileScreen` (wajib kamera langsung), widget `UserAvatar` terautentikasi, banner peringatan global di `DashboardScreen`, serta pengecekan prasyarat di `FaceClockScreen`.
+     - **Keamanan 2FA Email OTP:** Menambahkan `ForgotPasswordScreen` pada layar login serta fitur Ubah Kata Sandi dengan OTP 6-digit di `ProfileScreen`.
+     - **Berkas Pendukung Profil (DB):** Menambahkan `UserDocumentsScreen` (`file_picker`, `path_provider`, `open_filex`) untuk unggah, buka, dan hapus berkas sertifikat/KTP/ijazah.
+     - **Manajemen Tugas & Monitoring MoU:** Menambahkan `TasksScreen` (`TaskProvider`, filter Tim Dept/Individu/Daily, update progres, hapus khusus pembuat) dan `ContractsScreen` (khusus Sekretaris, Direktur, Manager HR, & Bisnis Development).
+     - **Penyelarasan Sistem Desain (`DESIGN.md`):** Memperbarui palet Carbon Obsidian, Warm Alabaster (`#F6F7F9`), Gyokai Crimson (`#E11D48`), dan tipografi `Plus Jakarta Sans` + `JetBrains Mono` (`tabularFigures`).
+  3. *Rilis APK & Pengujian:* Pengujian fitur backend baru (`MobileApiTest::test_face_profile_capture_and_documents_and_tasks_and_contracts_apis`) lolos 100% (`21 assertions`), `flutter analyze` bebas error, APK rilis (`62.4MB`) dikompilasi dan diperbarui di `public/downloads/hris-gyokai.apk` & `public/downloads/index.html`.
+
 - **2026-12-02:** **Peringatan & Pengingat Wajib Pembaruan Foto Profil Kamera Langsung untuk Seluruh User:**
   1. *Banner Peringatan Global & Badge Sidebar ([layouts/app.blade.php](file:///Applications/XAMPP/xamppfiles/htdocs/hris_app/resources/views/layouts/app.blade.php)):* Menampilkan banner peringatan persisten (`data-testid="missing-face-profile-banner"`) di atas konten utama pada setiap halaman (kecuali `/profile`) dan badge `Update Foto` di menu sidebar `Pengaturan Profil` bagi setiap pengguna yang belum memiliki `face_reference_photo` (`!auth()->user()->hasVerifiedFaceProfile()`), lengkap dengan tombol langsung menuju `/profile`. Banner hilang otomatis setelah user mengambil foto kamera langsung.
   2. *Notifikasi Pengingat Harian ([ReminderService.php](file:///Applications/XAMPP/xamppfiles/htdocs/hris_app/app/Services/ReminderService.php)):* Menambahkan Section 5 (`face_profile_reminders`, deduplikasi harian `[tag:face_profile_reminder_{user_id}_{today}]`) yang mengirim notifikasi lonceng & API mobile kepada seluruh pengguna berelasi `employee` yang kolom `face_reference_photo`-nya masih kosong.
